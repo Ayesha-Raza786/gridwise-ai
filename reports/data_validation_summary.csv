@@ -1,0 +1,2 @@
+total_rows,number_of_buildings,start_date,end_date,missing_values,duplicate_records,negative_readings,missing_hourly_timestamps,complete_total_hourly_records
+105228,6,2016-01-01,2017-12-31 23:00:00,0,0,0,36,17526

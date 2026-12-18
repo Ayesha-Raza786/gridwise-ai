@@ -1,0 +1,5 @@
+model,MAE,RMSE,dataset
+Random Forest,30.607651035985434,51.28152187518867,Rat_education_Kathryn
+Persistence Baseline,40.00129834254144,78.01818881047569,Rat_education_Kathryn
+Linear Regression,40.29790295565099,61.15456976756271,Rat_education_Kathryn
+XGBoost,47.50227929704536,65.51902893173751,Rat_education_Kathryn

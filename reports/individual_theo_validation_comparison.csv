@@ -1,0 +1,5 @@
+model,MAE,RMSE,dataset
+Persistence Baseline,37.743701657458566,61.418618522375226,Rat_education_Theo
+Linear Regression,41.855758821362,58.277672334278066,Rat_education_Theo
+Random Forest,47.03953494433005,69.5140743052114,Rat_education_Theo
+XGBoost,48.022632596769384,70.27365010126057,Rat_education_Theo

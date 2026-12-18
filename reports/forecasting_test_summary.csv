@@ -1,0 +1,8 @@
+dataset,selected_model,test_MAE,test_RMSE
+Rat_education_Beverly,Random Forest,33.678497730190884,54.248821833921994
+Rat_education_Kathryn,Random Forest,25.67350692739774,43.126602309328895
+Rat_education_Kelsey,Persistence Baseline,5.469631650750341,9.263009339253609
+Rat_education_Lee,XGBoost,23.490199904925582,32.083167438621594
+Rat_education_Robyn,Random Forest,6.345942398105321,9.825802918335157
+Rat_education_Theo,Persistence Baseline,21.665237771739132,35.16578804978125
+Total Campus,Random Forest,73.96946537209496,105.50747163088462

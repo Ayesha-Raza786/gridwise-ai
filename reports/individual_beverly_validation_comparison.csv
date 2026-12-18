@@ -1,0 +1,5 @@
+model,MAE,RMSE,dataset
+Random Forest,44.996349348762806,64.81963151495926,Rat_education_Beverly
+Persistence Baseline,48.32151243093923,83.22183222569015,Rat_education_Beverly
+XGBoost,48.77274412292143,77.57555665663259,Rat_education_Beverly
+Linear Regression,49.88407266851195,73.8778227911102,Rat_education_Beverly
