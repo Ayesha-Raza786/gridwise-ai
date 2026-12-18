@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""
-inspect_bdg2.py - quick look at the BDG2 files you downloaded.
 
-Usage:
-    python inspect_bdg2.py <electricity_csv> <metadata_csv>
-
-Example:
-    python inspect_bdg2.py raw/bdg2/electricity_cleaned.csv raw/bdg2/metadata.csv
-
-Copy the printed output and send it back so prepare_bdg2.py can be written
-to match the real column names.
-"""
 import sys
 
 import pandas as pd
