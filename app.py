@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -15,9 +16,13 @@ import streamlit as st
 
 from modules import anomalies as an
 from modules import assistant as asst
+from modules import auth
+from modules import db
+from modules import forecast_ml as fcml
 from modules import forecasting as fc
 from modules import monitoring as mon
 from modules import optimizer as opt
+from modules import security as sec
 
 ROOT = Path(__file__).parent
 DATA = ROOT / "data"
@@ -35,7 +40,10 @@ def load_file(path_or_bytes, is_bytes=False):
 
 @st.cache_data(show_spinner="Training the forecast model...")
 def run_forecast(df):
-    return fc.run_forecast(df)
+    try:
+        return fcml.run_forecast(df)          # machine-learning 30-day forecast (needs scikit-learn)
+    except Exception:
+        return fc.run_forecast(df)            # older calendar-pattern forecast, so the page never breaks
 
 
 @st.cache_data(show_spinner="Scanning for unusual consumption...")
@@ -43,22 +51,94 @@ def run_detection(df, z, ratio):
     return an.detect(df, z, ratio)
 
 
-def get_api_key():
+def get_secret(name):
     try:
-        key = st.secrets["GEMINI_API_KEY"]
-        if key:
-            return key
+        val = st.secrets[name]
+        if val:
+            return str(val)
     except Exception:
         pass
-    return os.environ.get("GEMINI_API_KEY")
+    return os.environ.get(name)
 
+
+def get_api_key():
+    return get_secret("GEMINI_API_KEY") or get_secret("GOOGLE_API_KEY")
+
+
+def get_model():
+    return get_secret("GEMINI_MODEL") or asst.DEFAULT_MODEL
+
+
+# ------------------------------------------------------------------ login (role-based access)
+db.init_db()
+S = st.session_state
+
+
+def current_user():
+    return S.get("username", "anonymous"), S.get("role", "none")
+
+
+def log_once(key, action, detail=None, status="ok"):
+    """Write one audit record per distinct event per session (Streamlit reruns on every click)."""
+    if key in S.setdefault("_logged", set()):
+        return
+    S["_logged"].add(key)
+    u, r = current_user()
+    db.log_action(u, r, action, detail, status)
+
+
+def show_login():
+    st.title("⚡ GridWise AI")
+    st.caption("Smart energy management for campuses. Please sign in.")
+    accounts = auth.configured_accounts(get_secret)
+    if not accounts:
+        st.error("No accounts are configured. Set MANAGER_PASSWORD and VIEWER_PASSWORD in the Streamlit "
+                 "secrets (see .env.example).")
+        st.stop()
+    wait = auth.lockout_remaining(S.get("failed", 0), S.get("last_fail", 0.0))
+    if wait:
+        st.error(f"Too many failed attempts. Try again in {wait} seconds.")
+        st.stop()
+    if S.get("failed", 0) >= auth.MAX_ATTEMPTS:
+        S["failed"] = 0
+    with st.form("login"):
+        u = st.text_input("Username")
+        p = st.text_input("Password", type="password")
+        go_ = st.form_submit_button("Sign in", type="primary")
+    if go_:
+        u = sec.clean_text(u, 50)
+        role = auth.check_credentials(u, p, accounts)
+        if role:
+            S.update(username=u, role=role, failed=0)
+            db.log_action(u, role, "login")
+            st.rerun()
+        S["failed"] = S.get("failed", 0) + 1
+        S["last_fail"] = time.time()
+        db.log_action(u or "unknown", "none", "login", "wrong username or password", status="failed")
+        st.error("Wrong username or password.")
+    st.info("Demo accounts are given to the judges in the submission notes. Data shown is simulated or "
+            "public sample data.")
+    st.stop()
+
+
+if "role" not in S:
+    show_login()
+username, role = current_user()
 
 # ------------------------------------------------------------------ sidebar
 st.sidebar.title("⚡ GridWise AI")
+st.sidebar.caption(f"Signed in as **{username}** ({role})")
+if st.sidebar.button("Sign out"):
+    db.log_action(username, role, "logout")
+    for k in list(S.keys()):
+        del S[k]
+    st.rerun()
+
 sources = ["Simulated Sahiwal campus (demo)"]
 if REAL_PATH.exists():
     sources.append("Real buildings (BDG2 sample)")
-sources.append("Upload my CSV")
+if auth.can(role, "upload"):
+    sources.append("Upload my CSV")
 source = st.sidebar.radio("Data source", sources)
 
 if source.startswith("Simulated"):
@@ -68,33 +148,49 @@ elif source.startswith("Real"):
     df, dropped = load_file(str(REAL_PATH))
     st.sidebar.info("Real hourly meter data from the open Building Data Genome Project 2 (education buildings).")
 else:
-    up = st.sidebar.file_uploader("CSV with columns: timestamp, building, kwh", type="csv")
+    up = st.sidebar.file_uploader("CSV with columns: timestamp, building, kwh (max 10 MB)", type="csv")
     if up is None:
         st.title("GridWise AI")
         st.info("Upload a CSV with one row per building per hour: `timestamp, building, kwh`. "
                 "Or choose a demo dataset in the sidebar.")
         st.stop()
+    raw = up.getvalue()
     try:
-        df, dropped = load_file(up.getvalue(), is_bytes=True)
-    except Exception as e:
-        st.error(f"Could not read the file: {e}")
+        sec.validate_upload(raw, up.name)
+        df, dropped = load_file(raw, is_bytes=True)
+        df = sec.validate_dataframe(df)
+        log_once(("upload", up.name, len(raw)), "upload",
+                 dict(file=sec.clean_text(up.name, 60), bytes=len(raw), rows=len(df),
+                      buildings=int(df["building"].nunique())))
+    except sec.ValidationError as e:
+        log_once(("upload_rejected", up.name, len(raw)), "upload", sec.clean_text(str(e), 200), status="rejected")
+        st.error(str(e))
+        st.stop()
+    except Exception:
+        log_once(("upload_error", up.name, len(raw)), "upload", "could not parse", status="error")
+        st.error("Could not read the file. Check that it is a CSV with the columns timestamp, building, kwh.")
         st.stop()
 if dropped:
     st.sidebar.caption(f"{dropped} unreadable rows were ignored.")
 
+can_tariff = auth.can(role, "edit_tariff")
 st.sidebar.subheader("Tariff (ASSUMPTIONS)")
-st.sidebar.caption("Editable. These are not verified official rates.")
+st.sidebar.caption("These are not verified official rates." + ("" if can_tariff else " Only a manager can edit them."))
 tariff = dict(
-    peak_rate=st.sidebar.number_input("Peak rate (Rs/kWh)", 1.0, 500.0, mon.DEFAULT_TARIFF["peak_rate"], 1.0),
-    offpeak_rate=st.sidebar.number_input("Off-peak rate (Rs/kWh)", 1.0, 500.0, mon.DEFAULT_TARIFF["offpeak_rate"], 1.0),
-    peak_start=st.sidebar.slider("Peak starts (hour)", 0, 23, mon.DEFAULT_TARIFF["peak_start"]),
-    peak_end=st.sidebar.slider("Peak ends (hour)", 1, 24, mon.DEFAULT_TARIFF["peak_end"]),
+    peak_rate=st.sidebar.number_input("Peak rate (Rs/kWh)", 1.0, 500.0, mon.DEFAULT_TARIFF["peak_rate"], 1.0,
+                                      disabled=not can_tariff),
+    offpeak_rate=st.sidebar.number_input("Off-peak rate (Rs/kWh)", 1.0, 500.0, mon.DEFAULT_TARIFF["offpeak_rate"], 1.0,
+                                         disabled=not can_tariff),
+    peak_start=st.sidebar.slider("Peak starts (hour)", 0, 23, mon.DEFAULT_TARIFF["peak_start"], disabled=not can_tariff),
+    peak_end=st.sidebar.slider("Peak ends (hour)", 1, 24, mon.DEFAULT_TARIFF["peak_end"], disabled=not can_tariff),
 )
 if tariff["peak_start"] >= tariff["peak_end"]:
     st.sidebar.error("Peak start must be before peak end.")
     st.stop()
 
-page = st.sidebar.radio("Page", ["Monitoring", "Forecast & anomalies", "Optimization & solar", "AI assistant"])
+page = st.sidebar.radio("Page", auth.PAGES_BY_ROLE[role])
+st.sidebar.caption("AI output is advisory only. Verify before acting.")
+log_once(("page", page, source), "view_page", dict(page=page, source=source))
 dfc = mon.add_cost(df, tariff)
 buildings = sorted(df["building"].unique())
 
@@ -146,6 +242,8 @@ elif page == "Forecast & anomalies":
         fr = None
     if fr:
         s, b = fr["scores"], fr["baseline_scores"]
+        log_once(("forecast", source), "forecast", dict(source=source, mae=round(s["mae"], 2),
+                                                        mape=round(s["mape"], 2), holdout_days=fr["holdout_days"]))
         c = st.columns(4)
         c[0].metric("MAE (held-out)", f"{s['mae']:.1f} kWh/h")
         c[1].metric("MAPE (held-out)", f"{s['mape']:.1f}%")
@@ -153,9 +251,29 @@ elif page == "Forecast & anomalies":
         c[3].metric("Test period", f"{fr['holdout_days']} days")
         st.caption("Error is measured on the last days of your data, which the model never saw during training. "
                    "The baseline predicts the average kWh for each weekday and hour.")
+        if fr.get("profile_scores"):
+            st.caption(f"For comparison, using only the median of the last 4 weeks for each weekday and hour "
+                       f"gives MAPE {fr['profile_scores']['mape']:.1f}%. The model starts from that profile and learns a correction. "
+                       + fr.get("selection_note", ""))
+        fcst = fr["forecast"]
+        rate30 = np.where(mon.is_peak(fcst["timestamp"].dt.hour, tariff), tariff["peak_rate"], tariff["offpeak_rate"])
+        n30 = float(fcst["predicted_kwh"].sum())
+        cost30 = float((fcst["predicted_kwh"].to_numpy() * rate30).sum())
+        t3 = st.columns(3)
+        t3[0].metric("Predicted energy, next 30 days", f"{n30:,.0f} kWh")
+        t3[1].metric("Estimated cost of that", f"Rs {cost30:,.0f}")
+        t3[2].metric("Predicted average per day", f"{n30 / 30:,.0f} kWh")
+        st.caption(f"Model: {fr.get('model_name', 'calendar-pattern forecast')}. Cost uses the assumed tariff in the sidebar, "
+                   "so it is an estimate, not a bill. The forecast does not use weather or holidays.")
         hist = fr["series"].iloc[-24 * 14:]
         fig = go.Figure()
         fig.add_scatter(x=hist.index, y=hist.values, name="Actual (last 14 days)")
+        if "upper_kwh" in fr["forecast"]:
+            fig.add_scatter(x=fr["forecast"]["timestamp"], y=fr["forecast"]["upper_kwh"], mode="lines",
+                            line=dict(width=0), showlegend=False, hoverinfo="skip")
+            fig.add_scatter(x=fr["forecast"]["timestamp"], y=fr["forecast"]["lower_kwh"], mode="lines",
+                            line=dict(width=0), fill="tonexty", fillcolor="rgba(99,110,250,0.18)",
+                            name="Likely range (approx. 80%)", hoverinfo="skip")
         fig.add_scatter(x=fr["forecast"]["timestamp"], y=fr["forecast"]["predicted_kwh"], name="Forecast")
         pk = fr["forecast"].loc[fr["forecast"].groupby(fr["forecast"]["timestamp"].dt.normalize())["predicted_kwh"].idxmax()]
         fig.add_scatter(x=pk["timestamp"], y=pk["predicted_kwh"], mode="markers", name="Daily peak",
@@ -164,6 +282,20 @@ elif page == "Forecast & anomalies":
         st.plotly_chart(fig)
         with st.expander("Peak windows for each forecast day"):
             st.dataframe(fr["peaks"], hide_index=True)
+        if fr.get("holdout") is not None:
+            with st.expander("Backtest: what the model predicted for the hidden test days vs what happened"):
+                ho = fr["holdout"]
+                figb = go.Figure()
+                figb.add_scatter(x=ho["timestamp"], y=ho["actual_kwh"], name="Actual")
+                figb.add_scatter(x=ho["timestamp"], y=ho["predicted_kwh"], name="Model")
+                figb.add_scatter(x=ho["timestamp"], y=ho["baseline_kwh"], name="Average-week baseline",
+                                 line=dict(dash="dot"))
+                figb.update_layout(yaxis_title="Campus kWh per hour", height=340, margin=dict(l=10, r=10, t=30, b=10))
+                st.plotly_chart(figb)
+                st.caption("One test period is one test, not proof. The likely range is based on the errors seen here.")
+                if fr.get("importance") is not None:
+                    st.caption("Which inputs the model relies on (larger = more important; around 0 = no effect):")
+                    st.dataframe(fr["importance"].round(4), hide_index=True)
 
     st.divider()
     st.subheader("Unusual consumption and wastage")
@@ -171,6 +303,7 @@ elif page == "Forecast & anomalies":
         z = st.slider("Robust z-score threshold (higher = fewer alerts)", 3.0, 8.0, an.DEFAULT_Z, 0.5)
         ratio = st.slider("Minimum multiple of normal load", 1.2, 3.0, an.DEFAULT_RATIO, 0.1)
     flags, events = run_detection(df, z, ratio)
+    log_once(("detect", source, z, ratio), "anomaly_scan", dict(source=source, z=z, ratio=ratio, events=len(events)))
     if events.empty:
         st.success("No unusual consumption detected at this sensitivity.")
     else:
@@ -283,11 +416,33 @@ elif page == "Optimization & solar":
         st.caption("Payback = purchase cost / yearly saving, using the assumed prices above. "
                    "Compare with real quotes before deciding.")
         so.update(kwp=kwp, batt_kwh=bk)
+        log_once(("solar", source), "optimization", dict(source=source, best=so.get("best_setup"),
+                                                          best_monthly_saving=round(float(so.get("best_monthly_saving", 0)))))
+    st.caption("Savings and payback are estimates from assumed prices. Get real quotes before investing.")
+
+# ------------------------------------------------------------------ page 5 (manager only)
+elif page == "Audit log":
+    st.title("Audit log")
+    st.caption("Every important action is stored in SQLite with a UTC timestamp. Passwords and file contents are never stored.")
+    if not auth.can(role, "view_log"):
+        st.error("Only a manager can view the audit log.")
+        st.stop()
+    kinds = ["(all)", "login", "logout", "upload", "view_page", "forecast", "anomaly_scan", "optimization",
+             "report", "question", "blocked_input"]
+    pick_a = st.selectbox("Filter by action", kinds)
+    rows = db.recent_logs(300, None if pick_a == "(all)" else pick_a)
+    st.metric("Total records", db.count_logs())
+    if rows:
+        st.dataframe(pd.DataFrame(rows).rename(columns={"ts_utc": "time (UTC)"}), hide_index=True)
+        st.download_button("Download log (.csv)", pd.DataFrame(rows).to_csv(index=False), file_name="gridwise_audit_log.csv")
+    else:
+        st.info("No records yet.")
 
 # ------------------------------------------------------------------ page 4
 else:
     st.title("AI energy assistant")
     st.caption("Every number is calculated by the app. The AI only turns those finished results into plain language.")
+    st.warning(asst.ADVISORY)
 
     def build_facts():
         k = mon.kpis(dfc)
@@ -297,9 +452,14 @@ else:
             fr = run_forecast(df)
             wd = fr["peaks"][fr["peaks"]["weekday"].isin(["Mon", "Tue", "Wed", "Thu", "Fri"])]
             mode = wd.groupby(["peak_start", "peak_end"]).size().idxmax() if len(wd) else ("", "")
+            fcst_ = fr["forecast"]
+            rate_ = np.where(mon.is_peak(fcst_["timestamp"].dt.hour, tariff), tariff["peak_rate"], tariff["offpeak_rate"])
             f["forecast"] = dict(mae=fr["scores"]["mae"], mape=fr["scores"]["mape"],
                                  baseline_mape=fr["baseline_scores"]["mape"], holdout_days=fr["holdout_days"],
-                                 typical_peak_window=f"{mode[0]} to {mode[1]}")
+                                 typical_peak_window=f"{mode[0]} to {mode[1]}",
+                                 model=fr.get("model_name", "calendar-pattern forecast"),
+                                 next30_kwh=round(float(fcst_["predicted_kwh"].sum())),
+                                 next30_cost_rs=round(float((fcst_["predicted_kwh"].to_numpy() * rate_).sum())))
         except ValueError:
             pass
         flags, events = run_detection(df, an.DEFAULT_Z, an.DEFAULT_RATIO)
@@ -338,20 +498,50 @@ else:
     if not key:
         st.info("No API key found, so answers use built-in templates.")
 
-    if st.button("Generate audit report", type="primary"):
-        with st.spinner("Writing the report..."):
-            text, used = asst.generate_report(facts, key)
-        st.session_state["report"] = (asst.clean_for_display(text), used)
-    if "report" in st.session_state:
-        text, used = st.session_state["report"]
+    conf, why = asst.confidence_label(facts)
+    st.info(f"**Confidence: {conf}.** {why}")
+
+    # Identifies the data + tariff a report or answer was made for, so old text is never shown for new data.
+    ctx = (source, tuple(sorted(tariff.items())), len(df), round(float(df["kwh"].sum())))
+    st.caption(f"Based on: {source}, {mon.kpis(dfc)['start'][:10]} to {mon.kpis(dfc)['end'][:10]}, "
+               f"tariff Rs {tariff['peak_rate']:.0f} peak / Rs {tariff['offpeak_rate']:.0f} off-peak.")
+
+    if auth.can(role, "report"):
+        if st.button("Generate audit report", type="primary"):
+            with st.spinner("Writing the report..."):
+                text, used = asst.generate_report(facts, key, get_model())
+            S["report"] = (asst.clean_for_display(text), used, ctx)
+            db.log_action(username, role, "report", dict(source=source, used_ai=used, chars=len(text),
+                                                         confidence=conf))
+    else:
+        st.caption("Generating the full audit report is a manager action. You can still ask questions below.")
+    rep = S.get("report")
+    if rep and (len(rep) < 3 or rep[2] != ctx):
+        st.warning("The last report was made for a different dataset or tariff, so it is hidden. "
+                   "Generate it again for the data shown above.")
+    elif rep:
+        text, used, _ = rep
         st.caption("Written by AI from the calculated facts." if used else "Template report (AI writer not used).")
         st.markdown(text)
-        st.download_button("Download report (.md)", text, file_name="energy_audit_report.md")
+        st.caption(asst.ADVISORY)
+        st.download_button("Download report (.md)", text + "\n\n---\n" + asst.ADVISORY,
+                           file_name="energy_audit_report.md")
 
     st.divider()
-    q = st.text_input("Ask a question", placeholder="Why did the library spike last Tuesday?")
-    if q:
-        with st.spinner("Thinking..."):
-            ans, used = asst.answer_question(q, facts, key)
-        st.caption("AI answer from the calculated facts." if used else "Template answer (AI writer not used).")
+    q = st.text_input("Ask a question", placeholder="Why did the library spike last Tuesday?",
+                      max_chars=sec.MAX_QUESTION_CHARS)
+    if q and S.get("last_key") != (q, ctx):
+        clean_q, allowed, reason = sec.sanitize_question(q)
+        if not allowed:
+            db.log_action(username, role, "blocked_input", sec.clean_text(reason, 120), status="blocked")
+            S["last_key"], S["last_a"] = (q, ctx), (reason, False)
+        else:
+            with st.spinner("Thinking..."):
+                ans, used = asst.answer_question(clean_q, facts, key, get_model())
+            db.log_action(username, role, "question", dict(chars=len(clean_q), used_ai=used))
+            S["last_key"], S["last_a"] = (q, ctx), (ans, used)
+    if q and "last_a" in S:
+        ans, used = S["last_a"]
+        st.caption("AI answer from the calculated facts." if used else "Template answer or notice (AI writer not used).")
         st.markdown(ans)
+        st.caption("Advisory only. Verify before acting.")

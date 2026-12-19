@@ -5,6 +5,7 @@ Hourly / daily / monthly consumption, building comparison and estimated cost.
 Data contract used by every module:
     DataFrame with columns  timestamp (datetime), building (str), kwh (float)
 """
+
 from __future__ import annotations
 
 import numpy as np
