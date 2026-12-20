@@ -48,7 +48,8 @@ def run_forecast(df):
 
 @st.cache_data(show_spinner="Scanning for unusual consumption...")
 def run_detection(df, z, ratio):
-    return an.detect(df, z, ratio)
+    flags, events = an.detect(df, z, ratio)
+    return flags.reset_index(drop=True), events
 
 
 def get_secret(name):
@@ -484,12 +485,23 @@ else:
             avg_kw = float(df.groupby("timestamp")["kwh"].sum().mean())
             kwp_, bk_ = float(round(avg_kw, -1) or 10), float(round(2 * avg_kw, -1))
             so_ = opt.simulate(df, pd.read_csv(SOLAR_PATH), tariff, kwp_, bk_, max(round(avg_kw / 2, -1), 5.0), [])
+            t_ = so_["table"]
             f["solar"] = dict(best_setup=so_["best_setup"], best_monthly_saving=so_["best_monthly_saving"],
                               kwp=kwp_, batt_kwh=bk_)
+            try:
+                s_sol, c_sol = float(t_["monthly_saving"].iloc[1]), float(t_["capex"].iloc[1])
+                s_bat, c_bat = float(t_["monthly_saving"].iloc[2]), float(t_["capex"].iloc[2])
+                f["solar"]["solar_only_saving"] = s_sol
+                f["solar"]["solar_only_payback_years"] = round(c_sol / (12 * s_sol), 1) if s_sol > 0 else None
+                extra = s_bat - s_sol
+                f["solar"]["battery_extra_saving"] = extra
+                f["solar"]["battery_own_payback_years"] = round((c_bat - c_sol) / (12 * extra), 1) if extra > 0 else None
+            except Exception:
+                pass
         f["assumptions"] = [
             f"Tariffs are assumptions (peak Rs {tariff['peak_rate']:.0f}, off-peak Rs {tariff['offpeak_rate']:.0f} per kWh).",
             "Solar and battery costs and efficiencies are assumptions, not quotes.",
-            "Anomalies are statistical: they show when and how much, not why.",
+            "Anomalies come from a statistical rule confirmed by an Isolation Forest: they show when and how much, not why.",
         ] + (["Data is SIMULATED, not measured consumption."] if source.startswith("Simulated") else [])
         return f
 

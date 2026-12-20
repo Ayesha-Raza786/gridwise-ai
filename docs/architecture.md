@@ -27,7 +27,7 @@ flowchart LR
 | Security | `modules/security.py` | CSV validation, name cleaning, question checks, injection patterns, output scrubbing |
 | Monitoring | `modules/monitoring.py` | Data loading, KPIs, cost with peak and off-peak tariff, charts |
 | Forecasting | `modules/forecasting.py` | 30-day demand forecast, peak windows, error on held-out days, baseline comparison |
-| Anomalies | `modules/anomalies.py` | Robust z-score and ratio detection of spikes and wastage, scoring against injected faults |
+| Anomalies | `modules/anomalies.py` | Robust z-score and ratio rule, confirmed by a per-building Isolation Forest (scikit-learn), for spikes and wastage; scored against injected faults |
 | Optimizer | `modules/optimizer.py` | Load shifting, hour-by-hour solar + battery + generator simulation, payback |
 | AI assistant | `modules/assistant.py` | Builds prompts from finished facts, calls Gemini, falls back to templates, confidence label |
 | Audit log | `modules/db.py` | Append-only SQLite table with UTC timestamps (parameterised SQL) |

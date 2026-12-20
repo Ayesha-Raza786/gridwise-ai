@@ -12,7 +12,7 @@ Competition: DATUM Society GenAI Mastermind, COMSATS University Islamabad, Sahiw
 | Template writer (no AI) | Report and answers when Gemini is unavailable | `modules/assistant.py` | Clearly labelled in the UI |
 | Forecasting model | 30-day demand forecast | `modules/forecast_ml.py` | scikit-learn `HistGradientBoostingRegressor` trained at run time on the uploaded or selected data. Inputs: hour, weekday, weekend, days ahead, last-28-day profile and trend. Compared with an average-week baseline and a last-4-week profile |
 | Older forecast (fallback only) | Used if the ML forecast cannot run | `modules/forecasting.py` | Calendar-pattern forecast |
-| Statistical anomaly detector | Spikes and wastage | `modules/anomalies.py` | Robust z-score plus ratio to expected load. No pre-trained model |
+| Anomaly detector (rule + unsupervised ML) | Spikes and wastage | `modules/anomalies.py` | Robust z-score and ratio to expected load, confirmed by a per-building scikit-learn Isolation Forest trained on the uploaded data at run time. No pre-trained model |
 | Optimization and solar simulation | Savings and payback | `modules/optimizer.py` | Deterministic Python, no machine learning |
 
 Offline experiments (not used by the app): persistence baseline, linear regression, random forest and XGBoost were trained on BDG2 data for one-hour-ahead forecasting. The `.joblib` files are in `models/` and are not loaded by the dashboard.

@@ -27,7 +27,9 @@ FACT_NOTES = (
     "In load_shift, 'share' is the fraction of that building's peak-hour energy that is moved to off-peak hours; "
     "it is NOT the building's share of consumption. 'avg_monthly_saving' is an estimate from past data, not a forecast. "
     "In forecast, 'next30_kwh' and 'next30_cost_rs' are the predicted energy and its cost at the assumed tariff for "
-    "the 30 days after the data ends; 'mape' and 'mae' are errors on a hidden test period, not on the future."
+    "the 30 days after the data ends; 'mape' and 'mae' are errors on a hidden test period, not on the future. "
+    "In solar, 'best_setup' is the option with the highest monthly saving, NOT necessarily the best investment: "
+    "compare 'solar_only_payback_years' with 'battery_own_payback_years' (the battery's payback on its own) and say so."
 )
 
 SAFETY_RULES = (
@@ -132,6 +134,11 @@ def template_report(f: dict) -> str:
         if so:
             lines.append(f"- {so['best_setup']} ({_fmt(so['kwp'])} kWp solar, {_fmt(so['batt_kwh'])} kWh battery) would save about "
                          f"Rs {_fmt(so['best_monthly_saving'])} per month under the assumed costs.")
+            if so.get("solar_only_payback_years") is not None:
+                lines.append(f"- Solar alone would pay back in about {_fmt(so['solar_only_payback_years'])} years.")
+            if so.get("battery_own_payback_years") is not None:
+                lines.append(f"- The battery adds about Rs {_fmt(so.get('battery_extra_saving'))} per month and on its own "
+                             f"would pay back in about {_fmt(so['battery_own_payback_years'])} years.")
         lines.append("")
     lines += ["## Assumptions and limits"] + [f"- {a}" for a in f.get("assumptions", [])]
     lines.append("")
