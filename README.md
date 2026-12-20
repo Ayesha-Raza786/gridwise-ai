@@ -4,7 +4,7 @@ Smart energy management for Pakistani campuses. A university (or any building ow
 
 Built for the DATUM Society GenAI Mastermind (COMSATS University Islamabad, Sahiwal Campus), problem statement **PS-06 GridWise AI**.
 
-**Live app:** _(add your Streamlit Community Cloud link here)_
+**Live app:** _(https://gridwise-ai-brq7rlc64gotnqk2w3xuck.streamlit.app/)_
 **Demo video:** _(add link here)_
 **Demo logins:** given in the submission notes (never stored in this repo).
 
@@ -85,7 +85,7 @@ Limits: this is a hackathon-grade login, not a full identity system. Prompt-inje
 - **The 30-day forecast is a machine-learning model** (`modules/forecast_ml.py`, scikit-learn gradient boosting). It predicts all 720 hours directly from calendar features and a summary of the 28 days before the forecast starts, so it does not feed on its own guesses. Training only uses data that happened before the test period. How much of the learned correction is applied (none, half or all) is chosen on a validation period just before the test period, so if the correction does not help, the model falls back to the plain 4-week profile.
 - **Forecast accuracy** is measured on a held-out final period (30 days, or 14 for short files) that the model never saw, and compared with two baselines: the average week, and the median of the last 4 weeks for each weekday and hour. All three scores are shown in the app. The likely range around the forecast comes from the errors on that test period.
 - If scikit-learn is missing or the ML forecast fails, the app falls back to the older calendar-pattern forecast (`modules/forecasting.py`), so the page keeps working.
-- **Anomaly detection** is scored against faults injected at known times into the simulated data. The detector never reads the fault list.
+- **Anomaly detection** combines a statistical rule (robust z-score and ratio to the building's normal weekday/hour load) with an Isolation Forest confirmation per building. It is scored against faults injected at known times into the simulated data. The detector never reads the fault list.
 - **Optimization and solar simulation** are plain deterministic Python (no machine learning).
 - **Confidence** (High, Moderate or Low) is shown next to AI output and comes from the forecast error on unseen data.
 - The demo runs on files saved in this repo and never depends on a live data source. Gemini is the only external service, and the app works without it.
