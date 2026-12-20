@@ -4,8 +4,8 @@ Smart energy management for Pakistani campuses. A university (or any building ow
 
 Built for the DATUM Society GenAI Mastermind (COMSATS University Islamabad, Sahiwal Campus), problem statement **PS-06 GridWise AI**.
 
-**Live app:** _(https://gridwise-ai-brq7rlc64gotnqk2w3xuck.streamlit.app/)_
-**Demo video:** _(add link here)_
+**Live app:** https://gridwise-ai-brq7rlc64gotnqk2w3xuck.streamlit.app/
+**Demo video:** VIDEO_LINK_HERE
 **Demo logins:** given in the submission notes (never stored in this repo).
 
 > The demo data is **simulated** or **public sample data**. Costs use **assumed** tariffs. All AI output is **advisory only**. Verify before acting.
@@ -22,10 +22,9 @@ Built for the DATUM Society GenAI Mastermind (COMSATS University Islamabad, Sahi
 
 | Document | Contents |
 |---|---|
-| [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | Problem, solution, users, impact, scalability |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture diagram, data flow, user scenario |
-| [docs/AI_AND_DATASET_DISCLOSURE.md](docs/AI_AND_DATASET_DISCLOSURE.md) | Every AI model, library, dataset and external service used, plus limitations |
-| [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) | Script for the 2 to 3 minute demo |
+| [docs/project_overview.md](docs/project_overview.md) | Problem, solution, users, impact, scalability |
+| [docs/architecture.md](docs/architecture.md) | System architecture diagram, data flow, user scenario |
+| [docs/ai_and_dataset_disclosure.md](docs/ai_and_dataset_disclosure.md) | Every AI model, library, dataset and external service used, plus limitations |
 | [data/data_card.md](data/data_card.md) | Assumptions of the simulated data |
 
 ## Input format
@@ -77,7 +76,7 @@ Run the tests: `python -m pytest -q tests`
 - **Privacy**: passwords and file contents are never logged. Only simulated or public data is sent to Gemini. Do not upload private data.
 - **Secrets** live in Streamlit secrets or environment variables, never in the repo. `.env` and `secrets.toml` are git-ignored.
 
-Limits: this is a hackathon-grade login, not a full identity system. Prompt-injection filters reduce risk but cannot remove it, which is why the AI is also limited to wording.
+Limits: this is a simple role-based login suitable for a pilot, not a full identity system (production use would add single sign-on). Prompt-injection filters reduce risk but cannot remove it, which is why the AI is also limited to wording.
 
 ## How reliability is handled
 
@@ -96,7 +95,8 @@ Limits: this is a hackathon-grade login, not a full identity system. Prompt-inje
 |---|---|
 | `data/university_load.csv` | **Simulated** campus, 8 buildings, hourly, Jan to Jun 2026. Produced by `generate_data.py` (seeded, reproducible). Not measured consumption. |
 | `data/injected_faults.csv` | Answer key: 24 known faults (spikes, night-time wastage, weekend wastage) used only to score the detector. |
-| `data/solar_sahiwal.csv` | **Placeholder** solar output per kWp (solar geometry + clear-sky model + random cloudy days). Replace with NASA POWER or PVGIS data for final results. |
+| `data/solar_sahiwal.csv` | **Real** hourly solar output per kWp for Sahiwal from the EU PVGIS service (year 2020, downloaded by `fetch_solar.py`, relabelled to 2016, 2017 and 2026 to match the demo data). Capacity factor 18.6%. |
+| `data/solar_sahiwal_simulated.csv` | Earlier simulated solar profile (solar geometry + clear-sky model), kept only as a backup. |
 | `data/real_bdg2_sample.csv` | **Real** hourly electricity of 6 education buildings, 2016 to 2017, from the Building Data Genome Project 2, prepared by `prepare_bdg2.py`. |
 | `data/data_card.md` | Every assumption of the simulated data in plain language. |
 | `data/gridwise.db` | SQLite audit log, created at run time (git-ignored). |
@@ -139,14 +139,14 @@ For the 30-day requirement a separate model was built (`modules/forecast_ml.py`)
 
 - Electricity is a large and rising cost for campuses, and peak and off-peak pricing, outages and backup generators are everyday realities. The tool models peak versus off-peak cost, outage hours with generator backup, and solar + battery payback in rupees.
 - It works from a plain CSV that any meter reading or billing export can produce, needs no special hardware and runs in a browser on a modest connection.
-- Deployment path: start with one campus using monthly or hourly meter exports, validate the alerts with the facilities team, then add live meter feeds. See `docs/PROJECT_OVERVIEW.md`.
+- Deployment path: start with one campus using monthly or hourly meter exports, validate the alerts with the facilities team, then add live meter feeds. See `docs/project_overview.md`.
 
 ## Assumptions to know about
 
 - **Tariffs** (peak Rs 58, off-peak Rs 42, peak 18:00 to 22:00) are placeholders, editable by managers. They are not verified official rates.
 - **Solar and battery costs, battery efficiency, generator cost** are assumptions, editable in the app. Payback figures are only as good as these inputs.
 - Simulated building sizes are plausible but invented.
-- The solar file is a placeholder until replaced by real data.
+- The solar profile is real PVGIS data for one year (2020), repeated for other years. Real output varies from year to year.
 - The forecast uses calendar features and the last 28 days of consumption. It does not use weather, holidays or exam timetables, and with less than a year of data it cannot learn yearly seasons. One test period is one test, not a guarantee.
 - Anomaly detection shows when and how much, not why. It flags unusually **high** consumption only. Zero or very low readings (outages, meter faults) are not flagged.
 - Savings from load shifting and solar are what-if calculations on the data period, not predictions of future bills. The 30-day forecast predicts energy (kWh), not money.
@@ -157,7 +157,7 @@ Single sign-on, real meter hardware, live IoT feeds, mobile app, Urdu interface,
 
 ## Use of AI assistants in development
 
-AI coding assistants helped write and review parts of this code and documentation. The author reviewed the code and is responsible for it. Details are in [docs/AI_AND_DATASET_DISCLOSURE.md](docs/AI_AND_DATASET_DISCLOSURE.md).
+AI coding assistants helped write and review parts of this code and documentation. The author reviewed the code and is responsible for it. Details are in [docs/ai_and_dataset_disclosure.md](docs/ai_and_dataset_disclosure.md).
 
 ## Project structure
 
@@ -177,7 +177,7 @@ modules/
   auth.py               role-based login
   db.py                 SQLite audit log
 tests/                  unit tests for security, auth, db and the assistant
-docs/                   overview, architecture, AI and dataset disclosure, video script
+docs/                   overview, architecture, AI and dataset disclosure
 data/                   input data
 src/                   data validation, feature engineering, model training and the 30-day report script
 models/                 saved one-hour-ahead models (.joblib, Git LFS, not used by the app)
@@ -187,4 +187,4 @@ reports/                generated CSV reports; reports/figures/ has the charts
 
 ## Credits and licenses
 
-Streamlit, pandas, NumPy, Plotly, Google Gen AI SDK (open-source libraries, see `requirements.txt`). Building Data Genome Project 2 (public dataset, cited above). Google Gemini API (external service).
+Streamlit, pandas, NumPy, Plotly, scikit-learn, Google Gen AI SDK (open-source libraries, see `requirements.txt`). PVGIS (European Commission JRC) for solar data. Building Data Genome Project 2 (public dataset, cited above). Google Gemini API (external service).

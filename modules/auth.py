@@ -4,8 +4,8 @@ Module 7: Role-based authentication (manager / viewer).
 Accounts come from Streamlit secrets or environment variables, never from the code:
     MANAGER_USER, MANAGER_PASSWORD, VIEWER_USER, VIEWER_PASSWORD
 Passwords are compared in constant time. After 5 wrong attempts in a session the login is
-locked for 60 seconds. This is a demo-grade gate for a hackathon, not a replacement for
-a proper identity provider (see README, "Scaling": use SSO / OAuth in production).
+locked for 60 seconds. This is a simple role-based login suitable for a pilot, not a replacement for
+a proper identity provider (production use would add SSO / OAuth).
 
 Roles
   manager: every page, CSV upload, tariff edits, audit report, audit log
@@ -47,6 +47,7 @@ def configured_accounts(get_secret) -> dict[str, tuple[str, str]]:
 def check_credentials(username: str, password: str, accounts: dict) -> str | None:
     """Returns the role if valid, else None. Constant-time password comparison."""
     entry = accounts.get((username or "").strip())
+    # Compare against a dummy value for unknown usernames so timing does not reveal valid usernames.
     dummy = "x" * 12
     stored, role = entry if entry else (dummy, None)
     ok = hmac.compare_digest(stored.encode(), (password or "").encode())

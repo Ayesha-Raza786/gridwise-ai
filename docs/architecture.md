@@ -1,6 +1,6 @@
 # GridWise AI - System Architecture
 
-![Architecture diagram](architecture.png)
+![Architecture diagram](architecture.svg)
 
 (Source: `architecture.svg`. The same diagram as text is below.)
 

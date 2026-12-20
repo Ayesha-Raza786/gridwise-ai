@@ -37,8 +37,10 @@ They exist so detector performance can be measured honestly (caught / missed / f
 The app must **not** read this file when detecting anomalies; only the evaluation code does.
 
 ## Solar
-`solar_sahiwal.csv` is a physics-based placeholder (solar geometry + Haurwitz clear-sky model +
-random cloud days). Replace it with real NASA POWER or PVGIS hourly data for Sahiwal for final results.
+`solar_sahiwal.csv` is real hourly solar output per kWp for Sahiwal from the EU PVGIS service (year 2020,
+downloaded with `fetch_solar.py` and relabelled to 2016, 2017 and 2026 to match the demo data).
+The earlier simulated profile (solar geometry + Haurwitz clear-sky model + random cloud days) is kept as
+`solar_sahiwal_simulated.csv`.
 
 ## Limits
 - Absolute kWh values are not real campus values.

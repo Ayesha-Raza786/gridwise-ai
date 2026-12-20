@@ -2,7 +2,7 @@
 
 **Problem statement:** PS-06 GridWise AI, smart energy management and resource optimization.
 **Author:** Ayesha Raza (SP23-BCS-028), COMSATS University Islamabad, Sahiwal Campus.
-**Live app:** _(add link)_ | **Code:** https://github.com/Ayesha-Raza786/gridewise-ai | **Video:** _(add link)_
+**Live app:** https://gridwise-ai-brq7rlc64gotnqk2w3xuck.streamlit.app/ | **Code:** https://github.com/Ayesha-Raza786/gridwise-ai | **Video:** VIDEO_LINK_HERE
 
 ## The problem
 
@@ -35,7 +35,7 @@ Role-based login, input validation, prompt-injection protection, output scrubbin
 
 | Area | Expected benefit | Basis |
 |---|---|---|
-| Cost | Lower bills by moving flexible loads to off-peak hours | App estimate on the demo data: **[fill in: Rs per month from the Optimization page]**, using assumed tariffs |
+| Cost | Lower bills by moving flexible loads to off-peak hours | App estimate on the demo data: shifting 80% of the peak-hour energy of the Water Pumps to off-peak hours saves about **Rs 48,828 per month**, using assumed tariffs (peak Rs 58, off-peak Rs 42) |
 | Waste | Faster detection of night-time and weekend wastage | 24 of 24 injected faults caught in simulation |
 | Planning | Better view of peak demand and solar and battery payback | Forecast error 8.0% on the simulated campus and 13.1% on real BDG2 data over 30 hidden days (the average-week baseline scored 20.0% and 22.8%) |
 | Accountability | A record of who looked at or changed what | Audit log |
@@ -51,7 +51,7 @@ These figures come from simulated and assumed data. A pilot with real meter data
 
 ## Scalability
 
-The analytics are plain Python and work per building, so they scale by data size, not by complexity. The storage layer is isolated in one file, so SQLite can be replaced by PostgreSQL, and forecasting can move to scheduled jobs when data grows. See `docs/ARCHITECTURE.md`.
+The analytics are plain Python and work per building, so they scale by data size, not by complexity. The storage layer is isolated in one file, so SQLite can be replaced by PostgreSQL, and forecasting can move to scheduled jobs when data grows. See `docs/architecture.md`.
 
 ## Constraints of Pakistan's context that shaped the design
 
