@@ -5,7 +5,7 @@ Smart energy management for Pakistani campuses. A university (or any building ow
 Built for the DATUM Society GenAI Mastermind (COMSATS University Islamabad, Sahiwal Campus), problem statement **PS-06 GridWise AI**.
 
 **Live app:** https://gridwise-ai-brq7rlc64gotnqk2w3xuck.streamlit.app/
-**Demo video:** VIDEO_LINK_HERE
+**Demo video:** https://drive.google.com/file/d/1qN7lD39Qehx8QiPM_4fly02tSQAZxjsq/view?usp=sharing
 **Demo logins:** given in the submission notes (never stored in this repo).
 
 > The demo data is **simulated** or **public sample data**. Costs use **assumed** tariffs. All AI output is **advisory only**. Verify before acting.
